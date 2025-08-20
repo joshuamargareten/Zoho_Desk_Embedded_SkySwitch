@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>SkySwitch Settings</title>
+  <link href="./css/main.css" rel="stylesheet" />
+  <style>
+    .muted {
+      color: #666;
+      font-size: 12px;
+      margin: 6px 12px;
+    }
+
+    .err {
+      color: #b00020;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .spacer {
+      min-height: 8px;
+    }
+  </style>
+</head>
+
+<body>
+  <section>
+    <h2>Map Desk Agents to SkySwitch Users</h2>
+    <div id="status" class="muted">Loading…</div>
+    <div id="mapper" class="spacer"> </div>
+    <button id="save" disabled>Save Mapping</button>
+  </section>
+
+  <script src="https://js.zohostatic.com/support/developer_sdk/v1/js/ZohoDeskClientSDK.min.js"></script>
+  <script>
+    // ------------------ helpers ------------------
+    const $ = (id) => document.getElementById(id);
+    const popup = (title, content, type = "alert", color = "blue") =>
+      ZOHODESK.showpopup({ title, content, type, color, contentType: "html" });
+
+    // Parse ZOHODESK.request envelope safely
+    function parseOuter(res) {
+      try { return JSON.parse(res); } catch { return {}; }
+    }
+    function parseInner(enveloped) {
+      try { return JSON.parse(enveloped.response); } catch { return {}; }
+    }
+
+    // Fetch all extension config, plus helpers
+    async function getCfg() {
+      const { "extension.config": list } = await ZOHODESK.get("extension.config");
+      const get = (n) => (list.find(x => x.name === n) || {}).value || "";
+      const setMany = (pairs) => Promise.all(pairs.map(p => ZOHODESK.set("extension.config", p)));
+      return { list, get, setMany };
+    }
+
+    // OAuth2 password grant (no storage of token)
+    async function getAccess() {
+      
+      const res = await ZOHODESK.request({
+        url: "https://{{ssurl}}/ns-api/oauth2/token/",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        type: "POST",
+        postBody: JSON.stringify({
+          "grant_type": "password",
+          "client_id": "{{ssClientId}}",
+          "client_secret": "{{ssClientSec}}",
+          "username": "{{ssUname}}",
+          "password": "{{ssPass}}"
+        })
+      });
+
+      const parsed = JSON.parse(JSON.parse(res).response);
+      if (!parsed?.access_token) {
+        const msg = parsed?.error_description || "SkySwitch token endpoint returned no access_token.";
+        throw new Error(msg);
+      }
+      return { token: parsed.access_token, domain: parsed.domain || "" };
+    }
+
+    // Fetch SkySwitch subscribers for a domain
+    async function listSubscribers(token, domain) {
+      if (!domain) throw new Error("SkySwitch domain missing from token response.");
+      // Try Bearer header first; if your node prefers token as query param, see fallback below.
+      try {
+        const r = await ZOHODESK.request({
+          url: `https://{{ssurl}}/ns-api/?object=subscriber&action=read&format=json&paginate=false&domain=${encodeURIComponent(domain)}`,
+          headers: { "Authorization": `Bearer ${token}` },
+          type: "GET",
+          postBody: {}
+        });
+        const data = JSON.parse(JSON.parse(r).response);
+        return (data || []).filter(Boolean);
+      } catch (e) {
+        // Fallback: pass token as query param (some stacks require this)
+        const r = await ZOHODESK.request({
+          url: `https://{{ssurl}}/ns-api/?object=subscriber&action=read&format=json&paginate=false&domain=${encodeURIComponent(domain)}&access_token=${encodeURIComponent(token)}`,
+          headers: {},
+          type: "GET",
+          postBody: {}
+        });
+        const data = JSON.parse(JSON.parse(r).response);
+        return (data || []).filter(Boolean);
+      }
+    }
+
+    // Fetch Desk agents
+    async function listDeskAgents() {
+      const { "portal.id": orgId } = await ZOHODESK.get("portal.id");
+      const r = await ZOHODESK.request({
+        url: "https://desk.zoho.com/api/v1/agents",
+        headers: { "Content-Type": "application/json" },
+        type: "GET",
+        data: { orgId },
+        connectionLinkName: "zohodesk2",
+        postBody: {}
+      });
+      return JSON.parse(JSON.parse(r).response).statusMessage.data || [];
+    }
+
+    // ------------------ main flow ------------------
+    window.onload = function () {
+      ZOHODESK.extension.onload().then(async () => {
+        const statusEl = $("status");
+        const mapperEl = $("mapper");
+        const saveBtn = $("save");
+
+        try {
+          statusEl.textContent = "Authenticating with SkySwitch…";
+          const { token, domain } = await getAccess();
+          statusEl.textContent = `Connected to domain: ${domain}`;
+
+          // Parallel fetch
+          const [subs, agents, cfg] = await Promise.all([
+            listSubscribers(token, domain),
+            listDeskAgents(),
+            getCfg()
+          ]);
+
+          // Normalize subscribers to {login, name}
+          const norm = (v) => v == null ? "" : String(v);
+          const users = subs.map(s => ({
+            login: norm(s.subscriber_login || s.username || s.user),
+            name: `${norm(s.first_name)} ${norm(s.last_name)}`.trim() || norm(s.display_name || s.subscriber_login)
+          })).filter(u => u.login);
+          users.sort((a, b) => a.name.localeCompare(b.name));
+
+          // Load existing mapping (if any)
+          let existing = {};
+          try { existing = JSON.parse(cfg.get("ssUserMap") || "{}"); } catch { }
+
+          // Build UI
+          mapperEl.innerHTML = "";
+          const grid = document.createElement("div");
+          grid.className = "grid";
+          mapperEl.appendChild(grid);
+
+          agents.forEach(ag => {
+            const label = document.createElement("div");
+            label.textContent = `${ag.firstName || ""} ${ag.lastName || ""} (${ag.email || ag.id})`;
+
+            const sel = document.createElement("select");
+            users.forEach(u => {
+              const opt = document.createElement("option");
+              opt.value = u.login;
+              opt.textContent = `${u.name} — ${u.login}`;
+              sel.appendChild(opt);
+            });
+
+            if (existing[ag.id]) sel.value = existing[ag.id];
+            sel.dataset.agentId = ag.id;
+
+            grid.appendChild(label);
+            grid.appendChild(sel);
+          });
+
+          // Save mapping
+          saveBtn.disabled = false;
+          saveBtn.onclick = async () => {
+            try {
+              const selects = mapperEl.querySelectorAll("select");
+              const map = {};
+              selects.forEach(s => { if (s.value) map[s.dataset.agentId] = s.value; });
+              await cfg.setMany([{ name: "ssUserMap", value: JSON.stringify(map) }]);
+              popup("Saved", "SkySwitch user mapping updated.");
+            } catch (e) {
+              console.error("Save mapping failed:", e);
+              popup("Save Error", "Could not save mapping.", "error", "red");
+            }
+          };
+
+        } catch (e) {
+          console.error(e);
+          const errorMessage = JSON.parse(JSON.parse(e).statusMessage).message
+          statusEl.innerHTML = `<span class="err">Failed: ${errorMessage || "Unexpected error"}</span>`;
+          mapperEl.textContent = "";
+          saveBtn.disabled = true;
+        }
+      });
+    };
+  </script>
+</body>
+
+</html>

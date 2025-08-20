@@ -1,0 +1,117 @@
+{
+  "locale": ["en"],
+  "service": "DESK",
+  "storage": true,
+  "type": "personal",
+  "modules": {
+    "widgets": [
+      {
+        "title": "SkySwitch",
+        "location": "desk.ticket.detail.subtab",
+        "url": "/app/sswidget.html",
+        "name": "SkySwitch",
+        "logo": "/app/img/icon.png",
+        "icon": "/app/img/icon.png"
+      },
+      {
+        "location": "desk.extension.preference",
+        "url": "/app/settings.html",
+        "name": "Prefernces",
+        "title": "Prefernces",
+        "icon": "/app/img/icon.png",
+        "logo": "/app/img/icon.png"
+      }
+    ]
+  },
+  "cspDomains": {
+    "connect-src": []
+  },
+  "zohoAuthorisation": {
+    "type": "connectors",
+    "connectionLinkName": "zohodesk2",
+    "connectionName": "Zoho Desk",
+    "serviceName": "zlabs_integration",
+    "userAccess": false,
+    "isUserDefinedService": false,
+    "sharedBy": "821961013",
+    "scope": [
+      "Desk.contacts.ALL",
+      "Desk.custommodule.ALL",
+      "Desk.extensions.ALL",
+      "Desk.search.READ",
+      "Desk.settings.ALL",
+      "Desk.tickets.ALL"
+    ]
+  },
+  "connectors": [],
+  "config": [
+    {
+      "displayName": "SkySwitch Client ID",
+      "secure": false,
+      "type": "text",
+      "mandatory": true,
+      "userdefined": true,
+      "authType": "org",
+      "name": "ssClientId"
+    },
+    {
+      "displayName": "SkySwitch Client Secret",
+      "secure": true,
+      "type": "text",
+      "mandatory": true,
+      "userdefined": true,
+      "authType": "org",
+      "name": "ssClientSec"
+    },
+    {
+      "displayName": "SkySwitch Username",
+      "secure": false,
+      "type": "text",
+      "mandatory": true,
+      "userdefined": true,
+      "authType": "org",
+      "name": "ssUname"
+    },
+    {
+      "displayName": "SkySwitch Password",
+      "secure": true,
+      "type": "text",
+      "mandatory": true,
+      "userdefined": true,
+      "authType": "org",
+      "name": "ssPass"
+    },
+    {
+      "displayName": "API / Portal URL",
+      "secure": false,
+      "type": "text",
+      "mandatory": true,
+      "userdefined": true,
+      "authType": "org",
+      "name": "ssurl",
+      "description": "Actual URL e.g {reseller-id}-hpbx.dashmanager.com"
+    },
+    {
+      "displayName": "Account Custom Feild for SkySwitch Domain",
+      "secure": false,
+      "type": "text",
+      "mandatory": true,
+      "userdefined": true,
+      "authType": "org",
+      "name": "ssAccountIdCf"
+    },
+    {
+      "secure": false,
+      "type": "text",
+      "mandatory": false,
+      "userdefined": false,
+      "authType": "org",
+      "name": "ssUserMap"
+    }
+  ],
+  "moduleSupport": true,
+  "whiteListedDomains": [
+    "https://{{ssurl}}",
+    "https://desk.zoho.com"
+  ]
+}
