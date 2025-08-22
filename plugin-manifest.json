@@ -2,7 +2,6 @@
   "locale": ["en"],
   "service": "DESK",
   "storage": true,
-  "type": "personal",
   "modules": {
     "widgets": [
       {
